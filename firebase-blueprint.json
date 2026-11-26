@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "Problem": {
+      "title": "Problem",
+      "description": "A curriculum problem authored by a Manager for a specific math topic and difficulty day.",
+      "type": "object",
+      "properties": {
+        "topicId": {
+          "type": "string",
+          "enum": [
+            "operations",
+            "algebra-geometry",
+            "exponentials",
+            "functions",
+            "trigonometry",
+            "sequences-series",
+            "complex-numbers",
+            "limits",
+            "calculus",
+            "linear-algebra",
+            "probability-statistics"
+          ],
+          "description": "Identifier of one of the 11 curriculum topics."
+        },
+        "day": {
+          "type": "integer",
+          "description": "1-indexed progression day (1 to 30) determining difficulty tier."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["mcq", "math_input", "interactive_graph"],
+          "description": "Interactive widget type rendered by LessonPlayer."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"],
+          "description": "Publication state; learners can only read published problems."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000,
+          "description": "Problem prompt supporting inline $LaTeX$ and block $$LaTeX$$."
+        },
+        "hint": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600,
+          "description": "Hint displayed after an incorrect attempt."
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1000,
+          "description": "Step-by-step explanation shown after solving correctly."
+        },
+        "visualStyle": {
+          "type": "string",
+          "enum": ["topic_diagram", "none"],
+          "description": "Whether to show the topic vector diagram above the problem."
+        },
+        "config": {
+          "type": "object",
+          "description": "Widget-specific configuration (mcq options, math_input solutionLatex, or interactive_graph targetPoint)."
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the manager who created the problem."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the authoring manager."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the problem was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the problem was last updated."
+        }
+      },
+      "required": [
+        "topicId",
+        "day",
+        "type",
+        "status",
+        "prompt",
+        "hint",
+        "explanation",
+        "visualStyle",
+        "config",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearnerProgress": {
+      "title": "LearnerProgress",
+      "description": "Synced XP, streak, and per-topic unlocked/completed daily challenge progress for a signed-in learner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID owning this progress record."
+        },
+        "totalXp": {
+          "type": "integer",
+          "description": "Cumulative XP earned across all completed days."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Total unique challenge days cleared."
+        },
+        "topics": {
+          "type": "object",
+          "description": "Map keyed by TopicId containing unlockedDay and completedDays records."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when progress tracking began."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest progress update."
+        }
+      },
+      "required": [
+        "userId",
+        "totalXp",
+        "streakDays",
+        "topics",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted allowlist document granting Manager CMS permissions to a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the authorized manager."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["manager"],
+          "description": "Fixed RBAC role designation."
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when manager access was granted."
+        }
+      },
+      "required": ["uid", "role", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/problems/{problemId}": {
+      "schema": { "$ref": "#/entities/Problem" },
+      "description": "Global CMS Problem Database authored by Managers and consumed by Learners."
+    },
+    "/learnerProgress/{userId}": {
+      "schema": { "$ref": "#/entities/LearnerProgress" },
+      "description": "Private per-learner game progression document (XP, streak, unlocked days)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted Manager RBAC allowlist keyed by Firebase Auth UID."
+    }
+  }
+}

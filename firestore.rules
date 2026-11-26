@@ -1,0 +1,303 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // Pillar 0: Global Safety Net (Default Deny)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Pillar 3: Global Primitives & Identity Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'nirobsaha.web@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser()
+            && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // -------------------------------------------------------------------------
+    // Pillar 2 & Pillar 5: Validation Blueprints & Total Array Guarding
+    // -------------------------------------------------------------------------
+    function isValidTopicId(topicId) {
+      return topicId in [
+        'operations',
+        'algebra-geometry',
+        'exponentials',
+        'functions',
+        'trigonometry',
+        'sequences-series',
+        'complex-numbers',
+        'limits',
+        'calculus',
+        'linear-algebra',
+        'probability-statistics'
+      ];
+    }
+
+    function isValidOptionText(val) {
+      return val is string && val.size() >= 1 && val.size() <= 250;
+    }
+
+    function isValidMcqConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['options', 'correctIndex'])
+        && cfg.keys().hasOnly(['options', 'correctIndex'])
+        && cfg.options is list
+        && cfg.options.size() >= 2
+        && cfg.options.size() <= 6
+        && isValidOptionText(cfg.options[0])
+        && isValidOptionText(cfg.options[1])
+        && (cfg.options.size() <= 2 || isValidOptionText(cfg.options[2]))
+        && (cfg.options.size() <= 3 || isValidOptionText(cfg.options[3]))
+        && (cfg.options.size() <= 4 || isValidOptionText(cfg.options[4]))
+        && (cfg.options.size() <= 5 || isValidOptionText(cfg.options[5]))
+        && cfg.correctIndex is int
+        && cfg.correctIndex >= 0
+        && cfg.correctIndex < cfg.options.size();
+    }
+
+    function isValidMathInputConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['placeholder', 'solutionLatex'])
+        && cfg.keys().hasOnly(['placeholder', 'solutionLatex'])
+        && cfg.placeholder is string
+        && cfg.placeholder.size() <= 120
+        && cfg.solutionLatex is string
+        && cfg.solutionLatex.size() >= 1
+        && cfg.solutionLatex.size() <= 200;
+    }
+
+    function isValidCoord(val) {
+      return val is number && val >= -20 && val <= 20;
+    }
+
+    function isValidInteractiveGraphConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['targetPoint', 'initialPoint', 'tolerance', 'functionType'])
+        && cfg.keys().hasOnly(['targetPoint', 'initialPoint', 'tolerance', 'functionType'])
+        && cfg.targetPoint is list
+        && cfg.targetPoint.size() == 2
+        && isValidCoord(cfg.targetPoint[0])
+        && isValidCoord(cfg.targetPoint[1])
+        && cfg.initialPoint is list
+        && cfg.initialPoint.size() == 2
+        && isValidCoord(cfg.initialPoint[0])
+        && isValidCoord(cfg.initialPoint[1])
+        && cfg.tolerance is number
+        && cfg.tolerance > 0
+        && cfg.tolerance <= 2
+        && cfg.functionType in ['linear', 'quadratic'];
+    }
+
+    function isValidProblemConfig(problemType, cfg) {
+      return (problemType == 'mcq' && isValidMcqConfig(cfg))
+        || (problemType == 'math_input' && isValidMathInputConfig(cfg))
+        || (problemType == 'interactive_graph' && isValidInteractiveGraphConfig(cfg));
+    }
+
+    function isValidProblem(data) {
+      return data.keys().hasAll([
+          'topicId', 'day', 'type', 'status', 'prompt', 'hint',
+          'explanation', 'visualStyle', 'config', 'authorId',
+          'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'topicId', 'day', 'type', 'status', 'prompt', 'hint',
+          'explanation', 'visualStyle', 'config', 'authorId',
+          'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.topicId is string
+        && isValidTopicId(data.topicId)
+        && data.day is int
+        && data.day >= 1
+        && data.day <= 30
+        && data.type is string
+        && data.type in ['mcq', 'math_input', 'interactive_graph']
+        && data.status is string
+        && data.status in ['draft', 'published']
+        && data.prompt is string
+        && data.prompt.size() >= 5
+        && data.prompt.size() <= 1000
+        && data.hint is string
+        && data.hint.size() >= 3
+        && data.hint.size() <= 600
+        && data.explanation is string
+        && data.explanation.size() >= 3
+        && data.explanation.size() <= 1000
+        && data.visualStyle is string
+        && data.visualStyle in ['topic_diagram', 'none']
+        && isValidProblemConfig(data.type, data.config)
+        && isValidId(data.authorId)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearnerProgress(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'totalXp', 'streakDays', 'topics', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'totalXp', 'streakDays', 'topics', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.totalXp is int
+        && data.totalXp >= 0
+        && data.totalXp <= 1000000
+        && data.streakDays is int
+        && data.streakDays >= 0
+        && data.streakDays <= 10000
+        && data.topics is map
+        && data.topics.size() <= 15
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['uid', 'role', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == adminId
+        && data.role is string
+        && data.role == 'manager'
+        && isValidId(data.grantedBy)
+        && data.grantedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection 1: /problems/{problemId} (CMS Problem Database)
+    // -------------------------------------------------------------------------
+    match /problems/{problemId} {
+      // Learners & visitors can read published problems; Managers can read all
+      allow get: if isValidId(problemId)
+        && (existing().status == 'published' || isAdmin());
+
+      // Pillar 8: Secure List Query with zero DB reads (checks resource.data directly)
+      allow list: if existing().status == 'published'
+        || isBootstrappedAdmin()
+        || (isVerifiedUser() && existing().authorId == request.auth.uid);
+
+      // Managers create valid problems attributed to themselves with server timestamps
+      allow create: if isVerifiedUser()
+        && isValidId(problemId)
+        && isValidProblem(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      // Pillar 4 & 9: Validation helper wraps action-based update; immutable authorId & createdAt
+      allow update: if isVerifiedUser()
+        && isValidId(problemId)
+        && isValidProblem(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'topicId', 'day', 'type', 'status', 'prompt', 'hint',
+            'explanation', 'visualStyle', 'config', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(problemId)
+        && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection 2: /learnerProgress/{userId} (Private Learner Game State)
+    // -------------------------------------------------------------------------
+    match /learnerProgress/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin());
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidLearnerProgress(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidLearnerProgress(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalXp', 'streakDays', 'topics', 'updatedAt'
+          ]))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalXp', 'streakDays', 'topics', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection 3: /admins/{adminId} (Trusted Manager Allowlist)
+    // -------------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isSignedIn()
+        && isValidId(adminId)
+        && (request.auth.uid == adminId || isBootstrappedAdmin());
+
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(adminId)
+        && isValidAdminRecord(incoming(), adminId)
+        && incoming().createdAt == request.time
+        && isBootstrappedAdmin();
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(adminId)
+        && isBootstrappedAdmin();
+    }
+  }
+}

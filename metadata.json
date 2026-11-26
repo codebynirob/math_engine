@@ -1,0 +1,6 @@
+{
+  "name": "Axiom — Interactive Math Lessons",
+  "description": "An interactive step-by-step math lesson player with KaTeX equation rendering, symbolic answer checking, and draggable 2D function graphs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
