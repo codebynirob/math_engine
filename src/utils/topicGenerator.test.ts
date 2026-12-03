@@ -45,14 +45,29 @@ test('Difficulty tier escalates monotonically day by day', () => {
   assert.ok(d5.xpBonus < d8.xpBonus);
 });
 
-test('Procedural generator produces valid, solvable lessons across all 11 topics and Days 1 to 5', () => {
+test('Procedural generator produces at least 10 valid, unique, solvable problems across all 11 topics and Days 1 to 10', () => {
   for (const topic of MATH_TOPICS) {
-    for (let day = 1; day <= 5; day++) {
+    for (let day = 1; day <= 10; day++) {
       const lesson = generateLessonForTopicDay(topic.id, day);
-      assert.equal(lesson.steps.length, 4, `${topic.id} day ${day} must have 4 steps`);
+      assert.ok(
+        lesson.steps.length >= 10,
+        `${topic.id} day ${day} must have at least 10 problems (got ${lesson.steps.length})`,
+      );
+
+      const seenIds = new Set<string>();
+      const seenPrompts = new Set<string>();
 
       for (const step of lesson.steps) {
+        assert.ok(!seenIds.has(step.id), `duplicate step id ${step.id}`);
+        seenIds.add(step.id);
+
         assert.ok(step.prompt.length > 0, `empty prompt in ${step.id}`);
+        assert.ok(
+          !seenPrompts.has(step.prompt),
+          `duplicate prompt in ${topic.id} day ${day}: ${step.id}`,
+        );
+        seenPrompts.add(step.prompt);
+
         assert.ok(step.hint.length > 0, `empty hint in ${step.id}`);
         assert.ok(step.explanation.length > 0, `empty explanation in ${step.id}`);
 
@@ -95,6 +110,36 @@ test('Procedural generator produces valid, solvable lessons across all 11 topics
       }
     }
   }
+});
+
+test('CMS merge fills to at least 10 problems per day and preserves >10 custom problems', () => {
+  const makeCms = (idx: number) => ({
+    id: `cms_${idx}`,
+    topicId: 'operations' as const,
+    day: 1,
+    type: 'math_input' as const,
+    status: 'published' as const,
+    prompt: `Custom operation problem #${idx}: compute $${idx} + 1$`,
+    hint: 'Add 1.',
+    explanation: `Result is ${idx + 1}.`,
+    visualStyle: 'none' as const,
+    config: { placeholder: 'Enter value', solutionLatex: String(idx + 1) },
+    authorId: 'mgr1',
+    authorName: 'Manager',
+    createdAtMs: 1000 + idx,
+    updatedAtMs: 1000 + idx,
+  });
+
+  const threeCustom = [1, 2, 3].map(makeCms);
+  const mergedTen = generateLessonForTopicDay('operations', 1, threeCustom);
+  assert.equal(mergedTen.steps.length, 10);
+  assert.equal(mergedTen.steps[0].id, 'cms_1');
+  assert.equal(mergedTen.steps[2].id, 'cms_3');
+  assert.equal(mergedTen.steps[3].id, 'ops-d1-s1');
+
+  const twelveCustom = Array.from({ length: 12 }, (_, i) => makeCms(i + 1));
+  const mergedTwelve = generateLessonForTopicDay('operations', 1, twelveCustom);
+  assert.equal(mergedTwelve.steps.length, 12);
 });
 
 test('Game progress unlocks next day, tracks streak, XP, and player rank', () => {

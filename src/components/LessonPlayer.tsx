@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, BookOpen, Check, X } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Calculator,
+  Check,
+  Lightbulb,
+  X,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import type { LessonData, LessonStep } from '../types/lesson';
 import type { TopicBasics, TopicId } from '../types/curriculum';
@@ -19,6 +26,8 @@ import { CompletionScreen } from './CompletionScreen';
 import { McqWidget } from './widgets/McqWidget';
 import { MathInputWidget } from './widgets/MathInputWidget';
 import { InteractiveGraphWidget } from './widgets/InteractiveGraphWidget';
+import { InteractiveProblemLab } from './widgets/InteractiveProblemLab';
+import { InteractiveScratchpad } from './widgets/InteractiveScratchpad';
 
 interface LessonPlayerProps {
   lesson: LessonData;
@@ -59,6 +68,8 @@ export function LessonPlayer({
   const [graphPoint, setGraphPoint] = useState<[number, number]>([0, 0]);
   const [hasInteracted, setHasInteracted] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState<FeedbackStatus>('idle');
+  const [showScratchpad, setShowScratchpad] = useState(false);
+  const [showInlineHint, setShowInlineHint] = useState(false);
 
   // Lesson-wide progress & scoring state
   const [solvedStepIds, setSolvedStepIds] = useState<Set<string>>(new Set());
@@ -75,6 +86,8 @@ export function LessonPlayer({
     setSolvedStepIds(new Set());
     setTotalChecks(0);
     setJustEarnedXp(false);
+    setShowScratchpad(false);
+    setShowInlineHint(false);
     hasNotifiedCompleteRef.current = false;
   }, [lesson.id]);
 
@@ -95,6 +108,7 @@ export function LessonPlayer({
     }
     setHasInteracted(false);
     setFeedbackStatus('idle');
+    setShowInlineHint(false);
   }, [currentStep, restartCounter]);
 
   const handleMcqSelect = useCallback(
@@ -210,6 +224,68 @@ export function LessonPlayer({
     bonusXp,
   ]);
 
+  // Keyboard shortcuts for fast interactive solving (A-D / 1-4 for MCQ, Enter to check/continue)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isCompleted || showExitDialog || showBasicsDialog || !currentStep) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isTyping =
+        tag === 'input' ||
+        tag === 'textarea' ||
+        target?.isContentEditable;
+
+      if (isTyping) return;
+
+      if (e.key === 'Enter') {
+        if (isCurrentStepSolved) {
+          e.preventDefault();
+          handleContinue();
+        } else if (hasInteracted) {
+          e.preventDefault();
+          handleCheckAnswer();
+        }
+        return;
+      }
+
+      if (currentStep.type === 'mcq' && !isCurrentStepSolved) {
+        const keyLower = e.key.toLowerCase();
+        const map: Record<string, number> = {
+          '1': 0,
+          '2': 1,
+          '3': 2,
+          '4': 3,
+          a: 0,
+          b: 1,
+          c: 2,
+          d: 3,
+        };
+        if (keyLower in map) {
+          const idx = map[keyLower];
+          if (idx < currentStep.config.options.length) {
+            e.preventDefault();
+            handleMcqSelect(idx);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    isCompleted,
+    showExitDialog,
+    showBasicsDialog,
+    currentStep,
+    isCurrentStepSolved,
+    hasInteracted,
+    handleContinue,
+    handleCheckAnswer,
+    handleMcqSelect,
+  ]);
+
   const handleRestart = useCallback(() => {
     setStepIndex(0);
     setIsCompleted(false);
@@ -217,6 +293,8 @@ export function LessonPlayer({
     setSolvedStepIds(new Set());
     setTotalChecks(0);
     setJustEarnedXp(false);
+    setShowScratchpad(false);
+    setShowInlineHint(false);
     hasNotifiedCompleteRef.current = false;
     setRestartCounter((c) => c + 1);
   }, []);
@@ -239,6 +317,8 @@ export function LessonPlayer({
     solvedStepIds.size,
     totalChecks,
   );
+  const labTopicId: TopicId | undefined =
+    currentStep?.visualTopicId ?? topicId;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
@@ -273,17 +353,17 @@ export function LessonPlayer({
       ) : (
         <>
           {/* Main Centered Lesson Stage (max-width 680px) */}
-          <main className="flex-1 px-4 pt-6 pb-52 sm:px-6 sm:pt-8">
+          <main className="flex-1 px-4 pt-4 pb-44 sm:px-6 sm:pt-5">
             <motion.article
               key={`${currentStep.id}-${restartCounter}`}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="mx-auto w-full max-w-[680px] rounded-2xl border border-slate-200/90 bg-white p-6 sm:p-8"
+              className="mx-auto w-full max-w-[680px] rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6"
             >
-              {/* Unboxed editorial metadata line + optional Basics reference */}
+              {/* Unboxed editorial metadata line + Interactive Study Tools */}
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-slate-700">{lesson.title}</span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
@@ -299,37 +379,99 @@ export function LessonPlayer({
                   )}
                 </div>
 
-                {topicBasics && (
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setShowBasicsDialog(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded whitespace-nowrap shrink-0"
+                    onClick={() => setShowScratchpad((v) => !v)}
+                    aria-expanded={showScratchpad}
+                    className={`inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 ${
+                      showScratchpad
+                        ? 'text-blue-700 font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
-                    <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Review basics</span>
+                    <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Scratchpad</span>
                   </button>
-                )}
+
+                  {!isCurrentStepSolved && (
+                    <button
+                      type="button"
+                      onClick={() => setShowInlineHint((v) => !v)}
+                      aria-expanded={showInlineHint}
+                      className={`inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 ${
+                        showInlineHint
+                          ? 'text-amber-700 font-semibold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{showInlineHint ? 'Hide hint' : 'Hint'}</span>
+                    </button>
+                  )}
+
+                  {topicBasics && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBasicsDialog(true)}
+                      className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded whitespace-nowrap shrink-0"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Basics</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {/* Optional Vector Diagram Banner for visual-first steps */}
-              {currentStep.visualTopicId && currentStep.type !== 'interactive_graph' && (
-                <div className="mb-5 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50">
-                  <TopicVectorArt
-                    topicId={currentStep.visualTopicId}
-                    className="h-32 sm:h-36 w-full"
-                  />
-                </div>
-              )}
-
               {/* Prompt supporting inline $LaTeX$ and block $$LaTeX$$ */}
-              <h1 className="text-lg sm:text-[21px] font-semibold leading-snug text-slate-900 text-balance">
+              <h1 className="mb-5 text-lg sm:text-[21px] font-semibold leading-snug text-slate-900 text-balance">
                 <MathText text={currentStep.prompt} />
               </h1>
 
+              {/* On-demand inline hint card */}
+              {showInlineHint && !isCurrentStepSolved && (
+                <div
+                  data-testid="inline-hint-card"
+                  className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/75 px-4 py-3 text-sm text-amber-950"
+                >
+                  <Lightbulb
+                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1 leading-relaxed">
+                    <span className="font-semibold text-amber-900">Hint: </span>
+                    <MathText text={currentStep.hint} />
+                  </div>
+                </div>
+              )}
+
+              {/* Interactive Live Scratchpad */}
+              {showScratchpad && (
+                <InteractiveScratchpad
+                  onInsertResult={
+                    currentStep.type === 'math_input' && !isCurrentStepSolved
+                      ? handleMathInputChange
+                      : undefined
+                  }
+                  onClose={() => setShowScratchpad(false)}
+                />
+              )}
+
+              {/* Topic-Aware Interactive Visual Lab bound directly to this problem */}
+              {labTopicId && currentStep.type !== 'interactive_graph' && (
+                <InteractiveProblemLab
+                  key={currentStep.id}
+                  topicId={labTopicId}
+                  stepId={currentStep.id}
+                  prompt={currentStep.prompt}
+                />
+              )}
+
               {/* Active Widget Slot */}
-              <div className="mt-7">
+              <div className="mt-5">
                 {currentStep.type === 'mcq' && (
                   <McqWidget
+                    key={currentStep.id}
                     config={currentStep.config}
                     selectedIndex={selectedMcqIndex}
                     onSelect={handleMcqSelect}
@@ -340,6 +482,7 @@ export function LessonPlayer({
 
                 {currentStep.type === 'math_input' && (
                   <MathInputWidget
+                    key={currentStep.id}
                     config={currentStep.config}
                     value={mathInputValue}
                     onChange={handleMathInputChange}
@@ -356,6 +499,7 @@ export function LessonPlayer({
                     currentPoint={graphPoint}
                     onPointChange={handleGraphPointChange}
                     isSolved={isCurrentStepSolved}
+                    isWrongAttempt={feedbackStatus === 'wrong'}
                   />
                 )}
               </div>

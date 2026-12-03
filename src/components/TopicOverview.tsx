@@ -14,10 +14,15 @@ import type {
   TopicDefinition,
 } from '../types/curriculum';
 import { getTopicProgress } from '../utils/gameProgress';
-import { getDifficultyForDay } from '../utils/topicGenerator';
+import { XP_PER_STEP } from '../utils/lessonState';
+import {
+  MIN_PROBLEMS_PER_DAY,
+  getDifficultyForDay,
+} from '../utils/topicGenerator';
 import type { CmsProblem } from '../utils/problemValidation';
 import { MathText } from './MathText';
 import { TopicVectorArt } from './TopicVectorArt';
+import { TopicProgressChart } from './TopicProgressChart';
 
 interface TopicOverviewProps {
   topic: TopicDefinition;
@@ -172,6 +177,15 @@ export function TopicOverview({
         </div>
       </section>
 
+      {/* D3 Progress vs. Difficulty Curve Visualization */}
+      <TopicProgressChart
+        topicId={topic.id}
+        topicTitle={topic.title}
+        topicProgress={topicProgress}
+        publishedProblems={publishedProblems}
+        onStartDay={onStartDay}
+      />
+
       {/* Day-by-Day Escalating Game Ladder */}
       <section aria-labelledby="daily-ladder-heading" className="space-y-4">
         <div>
@@ -193,6 +207,8 @@ export function TopicOverview({
             const isCurrent = dayNum === currentUnlockedDay;
             const isUnlocked = dayNum <= currentUnlockedDay;
             const customForDay = customCountByDay[dayNum] ?? 0;
+            const problemCount = Math.max(MIN_PROBLEMS_PER_DAY, customForDay);
+            const maxXp = problemCount * XP_PER_STEP + tier.xpBonus;
 
             return (
               <div
@@ -241,8 +257,14 @@ export function TopicOverview({
                       <span aria-hidden="true" className="text-slate-300">
                         ·
                       </span>
+                      <span className="font-mono text-xs font-medium tabular-nums text-slate-600">
+                        {problemCount} problems
+                      </span>
+                      <span aria-hidden="true" className="text-slate-300">
+                        ·
+                      </span>
                       <span className="font-mono text-xs font-medium tabular-nums text-slate-500">
-                        +{40 + tier.xpBonus} XP max
+                        +{maxXp} XP max
                       </span>
                       {customForDay > 0 && (
                         <>

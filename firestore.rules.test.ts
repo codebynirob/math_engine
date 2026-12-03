@@ -8,7 +8,10 @@ import {
   type CmsProblem,
   type CmsProblemInput,
 } from './src/utils/problemValidation';
-import { generateLessonForTopicDay } from './src/utils/topicGenerator';
+import {
+  MIN_PROBLEMS_PER_DAY,
+  generateLessonForTopicDay,
+} from './src/utils/topicGenerator';
 
 const rulesContent = fs.readFileSync('firestore.rules', 'utf8');
 
@@ -127,7 +130,7 @@ test('Published Manager CMS problems merge cleanly into Learner daily lessons wh
   };
 
   const lesson = generateLessonForTopicDay('calculus', 1, [publishedProb, draftProb]);
-  assert.equal(lesson.steps.length, 4);
+  assert.equal(lesson.steps.length, MIN_PROBLEMS_PER_DAY);
   assert.equal(lesson.steps[0].id, 'prob_live_1');
   assert.equal(lesson.steps[0].isCustomCms, true);
   assert.equal(lesson.steps[0].visualTopicId, 'calculus');

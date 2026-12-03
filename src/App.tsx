@@ -42,6 +42,7 @@ import { TopicHub } from './components/TopicHub';
 import { TopicOverview } from './components/TopicOverview';
 import { LessonPlayer } from './components/LessonPlayer';
 import { ManagerStudio } from './components/ManagerStudio';
+import { LoginWindow } from './components/LoginWindow';
 
 type ActiveView =
   | { kind: 'hub' }
@@ -88,6 +89,11 @@ export default function App() {
   // Auth & RBAC state
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [guestEntered, setGuestEntered] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('autostart') === '1',
+  );
   const [isManager, setIsManager] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -166,6 +172,7 @@ export default function App() {
 
   const handleSignIn = useCallback(async () => {
     setAuthError(null);
+    setIsSigningIn(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
@@ -174,12 +181,16 @@ export default function App() {
       if (!msg.includes('popup-closed-by-user')) {
         setAuthError(msg);
       }
+    } finally {
+      setIsSigningIn(false);
     }
   }, []);
 
   const handleSignOut = useCallback(async () => {
     await signOut(auth);
     setManagerProblems([]);
+    setGuestEntered(false);
+    setView({ kind: 'hub' });
   }, []);
 
   const handleNavigateSection = useCallback((section: WorkspaceSection) => {
@@ -305,6 +316,31 @@ export default function App() {
         nextActionLabel="Back to Manager Studio"
         onNextAction={() => setView({ kind: 'manager' })}
         onExit={() => setView({ kind: 'manager' })}
+      />
+    );
+  }
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-4">
+        <div className="rounded-2xl border border-slate-200/90 bg-white px-6 py-5 text-sm font-medium text-slate-600">
+          Loading Axiom…
+        </div>
+      </div>
+    );
+  }
+
+  if (!user && !guestEntered) {
+    return (
+      <LoginWindow
+        isSigningIn={isSigningIn}
+        authError={authError}
+        liveProblemsCount={publishedProblems.length}
+        onGoogleSignIn={() => void handleSignIn()}
+        onContinueAsGuest={() => {
+          setAuthError(null);
+          setGuestEntered(true);
+        }}
       />
     );
   }

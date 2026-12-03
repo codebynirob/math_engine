@@ -11,6 +11,7 @@ import { getDifficultyForDay } from '../utils/topicGenerator';
 import type { CmsProblem } from '../utils/problemValidation';
 import { HeroMathAtlasArt } from './EditorialIllustrations';
 import { TopicVectorArt } from './TopicVectorArt';
+import { KnowledgeTree } from './KnowledgeTree';
 
 interface TopicHubProps {
   topics: TopicDefinition[];
@@ -80,8 +81,8 @@ export function TopicHub({
               Learn math by seeing and solving
             </h1>
             <p className="mt-3 text-[15px] leading-relaxed text-slate-600 max-w-lg">
-              Pick a visual track, scan its core diagram, and play daily
-              challenges that grow harder day by day.
+              Pick a visual track, scan its core diagram, and solve at least 10
+              daily problems that grow harder day by day.
             </p>
           </div>
 
@@ -140,6 +141,9 @@ export function TopicHub({
           </dd>
         </div>
       </dl>
+
+      {/* Interactive Knowledge Tree (D3 / SVG Prerequisite Map) */}
+      <KnowledgeTree progress={progress} onSelectTopic={onSelectTopic} />
 
       {/* Category Filter Toolbar */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

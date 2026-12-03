@@ -37,7 +37,7 @@ export function LessonTopBar({
 
         {/* Zone 2: Segmented Progress Bar */}
         <div
-          className="flex flex-1 items-center gap-1.5 max-w-[440px]"
+          className="flex flex-1 items-center gap-1 sm:gap-1.5 max-w-[460px]"
           role="progressbar"
           aria-label="Lesson progress"
           aria-valuemin={0}
